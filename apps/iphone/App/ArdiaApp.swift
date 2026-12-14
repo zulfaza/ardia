@@ -130,6 +130,7 @@ struct ArdiaApp: App {
             .environment(\.pageMenuSource, live?.pageMenu)
             .environment(\.designSystemGallery, BuildFlags.isTestBuild ? .designSystemGallery : nil)
             .environment(\.spaceDirectory, spaces)
+            .environment(\.tabCleanup, deck.deck)
             .environment(\.duoPageEdge, duoPageEdge)
             .readsScreenLayout(forced: BuildFlags.isTestBuild ? DuoCanvas.mode(defaults: .standard) : nil)
             .modifier(VisibleTabEntity(model: model))
