@@ -189,6 +189,8 @@ extern bool (*g_ardia_linux_defer_quit)();
 extern const char* (*g_ardia_linux_window_class)(const BrowserWindowInterface*);
 extern bool (*g_ardia_linux_automation_window)(const BrowserWindowInterface*);
 extern int (*g_ardia_linux_tab_shown)(content::WebContents*);
+extern bool (*g_ardia_linux_present_companion)(BrowserWindowInterface*,
+                                               bool activate);
 
 namespace ardiacore {
 
@@ -626,6 +628,10 @@ class LinuxAppHost : public BrowserCollectionObserver,
     g_ardia_linux_tab_shown = &AppTabShownForAutoPictureInPicture;
     g_ardia_keeps_window_without_tabs = [](const BrowserWindowInterface* browser) {
       return TheHost().KeepsBrowser(browser);
+    };
+    g_ardia_linux_present_companion = [](BrowserWindowInterface* browser,
+                                         bool activate) {
+      return activate && TheHost().AskAppToShowPage(browser);
     };
 
     if (!browser_observation_.IsObserving()) {
@@ -1164,6 +1170,30 @@ class LinuxAppHost : public BrowserCollectionObserver,
       if (hosted_browser == browser) {
         return automation_parents_.contains(hosted.parent);
       }
+    }
+    return false;
+  }
+
+  bool AskAppToShowPage(const BrowserWindowInterface* window) {
+    for (const auto& [browser, hosted] : hosted_) {
+      if (browser != window) {
+        continue;
+      }
+      content::WebContents* active =
+          browser->GetTabStripModel()->GetActiveWebContents();
+      const AppTabObserver* observer =
+          active ? AppTabObserver::FromWebContents(active) : nullptr;
+      const std::string key = observer ? observer->key() : std::string();
+      if (!key.empty() && key == hosted.shown) {
+        return false;
+      }
+      if (!key.empty()) {
+        Emit("bridge", base::DictValue()
+                           .Set("event", "activation")
+                           .Set("key", key)
+                           .Set("reason", "page"));
+      }
+      return true;
     }
     return false;
   }
