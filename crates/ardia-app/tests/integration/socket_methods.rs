@@ -3738,6 +3738,28 @@ fn staying_ref_click(path: std::path::PathBuf, id: String) -> Staying {
 }
 
 #[test]
+fn an_engine_without_tab_input_or_diagnostics_says_it_cant_yet() {
+    let r = running();
+    let tab = r.open(&r.main_window(), "https://shop.example/");
+    let id = tab.to_string();
+    let replies = r.talk(move |c| {
+        vec![
+            c.call(
+                "tabs.input",
+                json!({ "tab": id, "action": "click", "x": 5, "y": 6 }),
+            ),
+            c.call("tabs.diagnostics", json!({ "tab": id })),
+        ]
+    });
+    let cant = (
+        "failed".to_owned(),
+        "This Ardia's engine can't do that yet; update Ardia.".to_owned(),
+    );
+    assert_eq!(error(&replies[0]), cant, "{}", replies[0]);
+    assert_eq!(error(&replies[1]), cant, "{}", replies[1]);
+}
+
+#[test]
 fn a_disconnect_clears_the_agents_point_at_once() {
     use ardia_ui::UiHost;
     let r = running();
