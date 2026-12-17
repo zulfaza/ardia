@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::control_ops::interceptors::with_tab;
+use ardia_engine::EngineError;
 use ardia_state::TabId;
 use serde_json::{Map, Value, json};
 
@@ -68,6 +69,13 @@ pub fn engine_tab(c: &AppCoordinator, tab: &TabId) -> Option<EngineTab> {
         chrome_tab: info.tab_id,
         profile,
     })
+}
+
+fn engine_problem(problem: &EngineError) -> String {
+    match problem {
+        EngineError::MissingService(_) => MISSING.to_owned(),
+        other => other.to_string(),
+    }
 }
 
 pub fn engine_failure(problem: impl std::fmt::Display) -> ControlError {
@@ -825,8 +833,7 @@ fn diagnostics(c: &AppCoordinator, connection: u64, params: Value, done: Done) {
             }
             Err(problem) => {
                 count(&consent, "cli_tab_tools_engine_missing");
-                let text = problem.to_string();
-                return done(Err(failed(if text.is_empty() { MISSING.to_owned() } else { text })));
+                return done(Err(failed(engine_problem(&problem))));
             }
         };
         if is_refusal(&read) {
@@ -1135,13 +1142,10 @@ fn input(c: &AppCoordinator, connection: u64, params: Value, done: Done) {
                 coordinator.clear_agent_input(connection, &tab, stamp);
             }
         };
-        let missing = |problem: String, consent: &Option<ardia_telemetry::consent::Consent>| {
+        let missing = |problem: Option<EngineError>,
+                       consent: &Option<ardia_telemetry::consent::Consent>| {
             count(consent, "cli_tab_tools_engine_missing");
-            failed(if problem.is_empty() {
-                MISSING.to_owned()
-            } else {
-                problem
-            })
+            failed(problem.map_or_else(|| MISSING.to_owned(), |problem| engine_problem(&problem)))
         };
         let first = primed.await;
         if let Err(problem) = serving.still() {
@@ -1152,11 +1156,11 @@ fn input(c: &AppCoordinator, connection: u64, params: Value, done: Done) {
             Ok(reply) if reply.is_object() => reply,
             Ok(_) => {
                 clear();
-                return done(Err(missing(String::new(), &consent)));
+                return done(Err(missing(None, &consent)));
             }
             Err(problem) => {
                 clear();
-                return done(Err(missing(problem.to_string(), &consent)));
+                return done(Err(missing(Some(problem), &consent)));
             }
         };
         let reply = if !is_refusal(&first) && first.get("painted") == Some(&Value::Bool(true)) {
@@ -1173,11 +1177,11 @@ fn input(c: &AppCoordinator, connection: u64, params: Value, done: Done) {
                 Ok(reply) if reply.is_object() => reply,
                 Ok(_) => {
                     clear();
-                    return done(Err(missing(String::new(), &consent)));
+                    return done(Err(missing(None, &consent)));
                 }
                 Err(problem) => {
                     clear();
-                    return done(Err(missing(problem.to_string(), &consent)));
+                    return done(Err(missing(Some(problem), &consent)));
                 }
             }
         } else {
